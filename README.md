@@ -2,7 +2,7 @@
 
 Turns an Android tablet into a USB/IP HID pen digitizer — no special PC-side driver or plugin needed. The tablet exposes a standard HID tablet device that the Linux kernel maps natively to evdev (`ABS_X`, `ABS_Y`, `ABS_PRESSURE`, `ABS_TILT_X/Y`, `BTN_TOOL_PEN`, etc.), making it work out of the box with libinput and any application that supports drawing tablets.
 
-This is a companion to [AndroidTabletServer](https://github.com/cgutman/AndroidTabletServer) (which requires OpenTabletDriver). Use this app if you want zero PC-side setup.
+This is a companion to [AndroidTabletServer](https://github.com/dbalatoni13/AndroidTabletServer/) (which requires OpenTabletDriver). Use this app if you want zero PC-side setup.
 
 ---
 
