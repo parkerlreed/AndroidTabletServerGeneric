@@ -69,10 +69,17 @@ public class UsbIpConfig extends ComponentActivity {
         root.addView(trailView, matchParent());
 
         regionView = new RegionSelectorView(this);
+        regionView.setButtonMapping(UsbIpService.barrelMapping);
         regionView.setOnRegionSelectedListener(() -> {
             UsbIpService.activeRegion = RegionSelectorView.selectedRegion;
             stopService(new Intent(UsbIpConfig.this, UsbIpService.class));
             startService(new Intent(UsbIpConfig.this, UsbIpService.class));
+        });
+        regionView.setOnButtonMappingChangedListener(() -> {
+            int mapping = RegionSelectorView.selectedButtonMapping;
+            UsbIpService.barrelMapping = mapping;
+            GenericDeviceConnection dev = UsbIpService.activeDevice;
+            if (dev != null) dev.barrelMapping = mapping;
         });
         root.addView(regionView, matchParent());
 

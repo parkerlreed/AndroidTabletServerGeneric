@@ -12,7 +12,7 @@ import java.util.List;
 
 /**
  * Full-screen overlay with two modes:
- *   selecting — dim background + centered list of aspect-ratio options
+ *   selecting — dim background + centered list with aspect ratio and barrel button sections
  *   indicator — just the active region's border, non-interactive
  */
 public class RegionSelectorView extends View {
@@ -20,51 +20,91 @@ public class RegionSelectorView extends View {
     /** The active mapping region in screen pixels. null = full screen. */
     public static volatile RectF selectedRegion = null;
 
+    /** 0 = BTN_STYLUS (right click), 1 = BTN_STYLUS2 (middle click) */
+    public static volatile int selectedButtonMapping = 0;
+
     public interface OnRegionSelectedListener {
         void onRegionSelected();
     }
 
-    private OnRegionSelectedListener listener;
+    public interface OnButtonMappingChangedListener {
+        void onButtonMappingChanged();
+    }
+
+    private OnRegionSelectedListener     regionListener;
+    private OnButtonMappingChangedListener buttonListener;
 
     /** true = selection list visible; false = just the active border */
     private boolean selecting = true;
 
-    private static final class Region {
-        final String label;
-        final RectF  rect;       // screen-pixel bounds of this aspect ratio, set in onSizeChanged
-        final float  aspectW, aspectH; // 0/0 = full screen
+    // -------------------------------------------------------------------------
+    // Data model
+    // -------------------------------------------------------------------------
 
-        Region(String label, float aspectW, float aspectH) {
-            this.label   = label;
-            this.aspectW = aspectW;
-            this.aspectH = aspectH;
-            this.rect    = new RectF();
+    private static final int TYPE_HEADER = 0;
+    private static final int TYPE_REGION = 1;
+    private static final int TYPE_BUTTON = 2;
+
+    private static final class Item {
+        final int    type;
+        final String label;
+        final float  aspectW, aspectH; // only for TYPE_REGION; 0/0 = full screen
+        final RectF  regionRect;       // screen-pixel bounds, set in layoutRegions
+        final RectF  rowRect;          // list row bounds, set in layoutRows
+
+        // Header
+        Item(String label) {
+            this.type = TYPE_HEADER; this.label = label;
+            this.aspectW = 0; this.aspectH = 0;
+            this.regionRect = null; this.rowRect = new RectF();
+        }
+        // Region
+        Item(String label, float aspectW, float aspectH) {
+            this.type = TYPE_REGION; this.label = label;
+            this.aspectW = aspectW; this.aspectH = aspectH;
+            this.regionRect = new RectF(); this.rowRect = new RectF();
+        }
+        // Button option
+        Item(String label, boolean isButton) {
+            this.type = TYPE_BUTTON; this.label = label;
+            this.aspectW = 0; this.aspectH = 0;
+            this.regionRect = null; this.rowRect = new RectF();
         }
     }
 
-    private final List<Region> regions     = new ArrayList<>();
-    private final RectF[]      rowRects;   // hit-test rects for the list rows
-    private int selectedIndex = 0;
+    private final List<Item> items = new ArrayList<>();
+    private int selectedRegionIdx = 1; // index within items of the active region
+    private int selectedButtonIdx = 0; // index within items of the active button option
+
+    // -------------------------------------------------------------------------
+    // Paint
+    // -------------------------------------------------------------------------
 
     private final Paint dimPaint    = new Paint();
     private final Paint panelPaint  = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint rowPaint    = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint textPaint   = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint headerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint hintPaint   = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    // -------------------------------------------------------------------------
+    // Constructor
+    // -------------------------------------------------------------------------
 
     public RegionSelectorView(Context context) {
         super(context);
 
-        regions.add(new Region("Full",    0,   0));
-        regions.add(new Region("16 : 10", 16, 10));
-        regions.add(new Region("16 : 9",  16,  9));
-        regions.add(new Region("4 : 3",    4,  3));
-        regions.add(new Region("3 : 2",    3,  2));
-        regions.add(new Region("1 : 1",    1,  1));
-
-        rowRects = new RectF[regions.size()];
-        for (int i = 0; i < rowRects.length; i++) rowRects[i] = new RectF();
+        items.add(new Item("Aspect Ratio"));
+        items.add(new Item("Full",    0,   0));
+        items.add(new Item("16 : 10", 16, 10));
+        items.add(new Item("16 : 9",  16,  9));
+        items.add(new Item("4 : 3",    4,  3));
+        items.add(new Item("3 : 2",    3,  2));
+        items.add(new Item("1 : 1",    1,  1));
+        items.add(new Item("Barrel Button"));
+        items.add(new Item("Middle Click", true));
+        items.add(new Item("Right Click", true));
 
         dimPaint.setColor(0xCC000000);
 
@@ -74,17 +114,27 @@ public class RegionSelectorView extends View {
         rowPaint.setStyle(Paint.Style.FILL);
 
         borderPaint.setStyle(Paint.Style.STROKE);
-        borderPaint.setStrokeWidth(3f);
 
         textPaint.setColor(0xFFFFFFFF);
         textPaint.setTextAlign(Paint.Align.CENTER);
+
+        headerPaint.setColor(0x99AAAACC);
+        headerPaint.setTextAlign(Paint.Align.CENTER);
 
         hintPaint.setColor(0x99FFFFFF);
         hintPaint.setTextAlign(Paint.Align.CENTER);
     }
 
+    // -------------------------------------------------------------------------
+    // Public API
+    // -------------------------------------------------------------------------
+
     public void setOnRegionSelectedListener(OnRegionSelectedListener l) {
-        this.listener = l;
+        this.regionListener = l;
+    }
+
+    public void setOnButtonMappingChangedListener(OnButtonMappingChangedListener l) {
+        this.buttonListener = l;
     }
 
     public void setSelecting(boolean s) {
@@ -96,59 +146,101 @@ public class RegionSelectorView extends View {
         return selecting;
     }
 
+    public void setButtonMapping(int mapping) {
+        selectedButtonMapping = mapping;
+        syncButtonIdx();
+        invalidate();
+    }
+
+    // -------------------------------------------------------------------------
+    // Layout
+    // -------------------------------------------------------------------------
+
     @Override
     protected void onSizeChanged(int w, int h, int oldW, int oldH) {
         super.onSizeChanged(w, h, oldW, oldH);
-        layoutRegions(w, h);
+        layoutRegionRects(w, h);
         layoutRows(w, h);
-        syncSelectedIndex();
+        syncRegionIdx();
+        syncButtonIdx();
 
-        float base = Math.min(w, h) * 0.045f;
+        float base = Math.min(w, h) * 0.042f;
         textPaint.setTextSize(base);
-        hintPaint.setTextSize(base * 0.65f);
+        headerPaint.setTextSize(base * 0.72f);
+        hintPaint.setTextSize(base * 0.62f);
     }
 
-    /** Compute each aspect ratio's screen-space RectF (used for indicator border and selectedRegion). */
-    private void layoutRegions(int screenW, int screenH) {
-        for (Region r : regions) {
-            if (r.aspectW == 0) {
-                r.rect.set(0, 0, screenW, screenH);
+    private void layoutRegionRects(int screenW, int screenH) {
+        for (Item item : items) {
+            if (item.type != TYPE_REGION) continue;
+            if (item.aspectW == 0) {
+                item.regionRect.set(0, 0, screenW, screenH);
             } else {
                 float rW, rH;
-                if (screenW / r.aspectW <= screenH / r.aspectH) {
+                if (screenW / item.aspectW <= screenH / item.aspectH) {
                     rW = screenW;
-                    rH = screenW * r.aspectH / r.aspectW;
+                    rH = screenW * item.aspectH / item.aspectW;
                 } else {
                     rH = screenH;
-                    rW = screenH * r.aspectW / r.aspectH;
+                    rW = screenH * item.aspectW / item.aspectH;
                 }
                 float left = (screenW - rW) / 2f;
                 float top  = (screenH - rH) / 2f;
-                r.rect.set(left, top, left + rW, top + rH);
+                item.regionRect.set(left, top, left + rW, top + rH);
             }
         }
     }
 
-    /** Compute list row rects for hit-testing. */
     private void layoutRows(int screenW, int screenH) {
-        float rowH    = Math.min(screenW, screenH) * 0.11f;
-        float panelW  = Math.min(screenW * 0.55f, screenH * 0.45f);
-        float totalH  = rowH * regions.size();
-        float left    = (screenW - panelW) / 2f;
-        float top     = (screenH - totalH) / 2f;
-        for (int i = 0; i < regions.size(); i++) {
-            rowRects[i].set(left, top + i * rowH, left + panelW, top + (i + 1) * rowH);
+        float min      = Math.min(screenW, screenH);
+        float rowH     = min * 0.078f;
+        float headerH  = min * 0.055f;
+        float panelW   = Math.min(screenW * 0.55f, screenH * 0.45f);
+
+        float totalH = 0;
+        for (Item item : items) {
+            totalH += (item.type == TYPE_HEADER) ? headerH : rowH;
+        }
+
+        float left = (screenW - panelW) / 2f;
+        float y    = (screenH - totalH) / 2f;
+
+        for (Item item : items) {
+            float h = (item.type == TYPE_HEADER) ? headerH : rowH;
+            item.rowRect.set(left, y, left + panelW, y + h);
+            y += h;
         }
     }
 
-    private void syncSelectedIndex() {
+    private void syncRegionIdx() {
         RectF cur = selectedRegion;
-        if (cur == null) { selectedIndex = 0; return; }
-        for (int i = 0; i < regions.size(); i++) {
-            if (regions.get(i).rect.equals(cur)) { selectedIndex = i; return; }
+        int firstRegion = -1;
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i).type != TYPE_REGION) continue;
+            if (firstRegion < 0) firstRegion = i;
+            if (cur == null && items.get(i).aspectW == 0) { selectedRegionIdx = i; return; }
+            if (cur != null && items.get(i).regionRect != null && items.get(i).regionRect.equals(cur)) {
+                selectedRegionIdx = i; return;
+            }
         }
-        selectedIndex = 0;
+        if (firstRegion >= 0) selectedRegionIdx = firstRegion;
     }
+
+    private void syncButtonIdx() {
+        int firstButton = -1;
+        int targetOrdinal = 0;
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i).type != TYPE_BUTTON) continue;
+            if (firstButton < 0) firstButton = i;
+            if (targetOrdinal == selectedButtonMapping) { selectedButtonIdx = i; return; }
+            targetOrdinal++;
+        }
+        if (firstButton >= 0) selectedButtonIdx = firstButton;
+    }
+
+    // -------------------------------------------------------------------------
+    // Drawing
+    // -------------------------------------------------------------------------
 
     @Override
     protected void onDraw(Canvas canvas) {
@@ -160,33 +252,42 @@ public class RegionSelectorView extends View {
     }
 
     private void drawList(Canvas canvas) {
-        int w = getWidth(), h = getHeight();
-
         canvas.drawPaint(dimPaint);
 
         // Panel background
-        RectF panel = new RectF(rowRects[0].left, rowRects[0].top,
-                rowRects[rowRects.length - 1].right, rowRects[rowRects.length - 1].bottom);
+        Item first = items.get(0);
+        Item last  = items.get(items.size() - 1);
+        RectF panel = new RectF(first.rowRect.left, first.rowRect.top,
+                last.rowRect.right, last.rowRect.bottom);
         canvas.drawRoundRect(panel, 16f, 16f, panelPaint);
 
-        // Divider and row highlights
-        for (int i = 0; i < regions.size(); i++) {
-            RectF row = rowRects[i];
-            boolean active = (i == selectedIndex);
+        for (int i = 0; i < items.size(); i++) {
+            Item   item   = items.get(i);
+            RectF  row    = item.rowRect;
+            boolean active = (item.type == TYPE_REGION && i == selectedRegionIdx)
+                          || (item.type == TYPE_BUTTON && i == selectedButtonIdx);
 
-            rowPaint.setColor(active ? 0x5500AAFF : 0x00000000);
-            canvas.drawRect(row, rowPaint);
+            if (item.type == TYPE_HEADER) {
+                // Section header
+                canvas.drawText(item.label, row.centerX(),
+                        row.centerY() + headerPaint.getTextSize() * 0.38f, headerPaint);
+            } else {
+                // Selectable row
+                if (active) {
+                    rowPaint.setColor(0x5500AAFF);
+                    canvas.drawRect(row, rowPaint);
+                }
+                textPaint.setColor(active ? 0xFF66CCFF : 0xFFFFFFFF);
+                canvas.drawText(item.label, row.centerX(),
+                        row.centerY() + textPaint.getTextSize() * 0.38f, textPaint);
 
-            textPaint.setColor(active ? 0xFF66CCFF : 0xFFFFFFFF);
-            float textY = row.centerY() + textPaint.getTextSize() * 0.38f;
-            canvas.drawText(regions.get(i).label, row.centerX(), textY, textPaint);
-
-            // Row separator (skip last)
-            if (i < regions.size() - 1) {
-                float sepY = row.bottom;
-                borderPaint.setColor(0x33FFFFFF);
-                borderPaint.setStrokeWidth(1f);
-                canvas.drawLine(row.left + 16f, sepY, row.right - 16f, sepY, borderPaint);
+                // Row separator (skip last item)
+                if (i < items.size() - 1 && items.get(i + 1).type != TYPE_HEADER) {
+                    borderPaint.setColor(0x33FFFFFF);
+                    borderPaint.setStrokeWidth(1f);
+                    canvas.drawLine(row.left + 16f, row.bottom,
+                            row.right - 16f, row.bottom, borderPaint);
+                }
             }
         }
 
@@ -197,16 +298,21 @@ public class RegionSelectorView extends View {
 
         // Hint
         canvas.drawText("3-finger hold to change region",
-                w / 2f, panel.bottom + hintPaint.getTextSize() * 1.5f, hintPaint);
+                getWidth() / 2f, panel.bottom + hintPaint.getTextSize() * 1.5f, hintPaint);
     }
 
     private void drawIndicator(Canvas canvas) {
-        Region r = regions.get(selectedIndex);
+        Item active = items.get(selectedRegionIdx);
+        if (active.regionRect == null) return;
         borderPaint.setColor(0xAA00AAFF);
         borderPaint.setStrokeWidth(4f);
-        canvas.drawRect(r.rect, borderPaint);
+        canvas.drawRect(active.regionRect, borderPaint);
         borderPaint.setStrokeWidth(3f);
     }
+
+    // -------------------------------------------------------------------------
+    // Touch
+    // -------------------------------------------------------------------------
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
@@ -215,15 +321,28 @@ public class RegionSelectorView extends View {
         if (event.getActionMasked() == MotionEvent.ACTION_UP) {
             float tx = event.getX();
             float ty = event.getY();
-            for (int i = 0; i < rowRects.length; i++) {
-                if (rowRects[i].contains(tx, ty)) {
-                    selectedIndex  = i;
-                    selectedRegion = (i == 0) ? null : new RectF(regions.get(i).rect);
+            for (int i = 0; i < items.size(); i++) {
+                Item item = items.get(i);
+                if (item.type == TYPE_HEADER) continue;
+                if (!item.rowRect.contains(tx, ty)) continue;
+
+                if (item.type == TYPE_REGION) {
+                    selectedRegionIdx = i;
+                    selectedRegion    = (item.aspectW == 0) ? null : new RectF(item.regionRect);
                     selecting = false;
                     invalidate();
-                    if (listener != null) listener.onRegionSelected();
-                    return true;
+                    if (regionListener != null) regionListener.onRegionSelected();
+                } else { // TYPE_BUTTON — highlight only, menu stays open
+                    int ordinal = 0;
+                    for (int j = 0; j < i; j++) {
+                        if (items.get(j).type == TYPE_BUTTON) ordinal++;
+                    }
+                    selectedButtonIdx     = i;
+                    selectedButtonMapping = ordinal;
+                    invalidate();
+                    if (buttonListener != null) buttonListener.onButtonMappingChanged();
                 }
+                return true;
             }
         }
         return true;

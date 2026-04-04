@@ -69,7 +69,8 @@ public class UsbIpService extends Service implements UsbRequestHandler {
     public static volatile int   screenHeight = 2000;
     public static volatile float screenXdpi   = 224f;
     public static volatile float screenYdpi   = 224f;
-    public static volatile RectF activeRegion = null;
+    public static volatile RectF activeRegion  = null;
+    public static volatile int   barrelMapping = 0; // 0=right click, 1=middle click
 
     private static final boolean DEBUG = false;
     private static final int NOTIFICATION_ID = 100;
@@ -337,6 +338,7 @@ public class UsbIpService extends Service implements UsbRequestHandler {
         int widthMm   = Math.round(regionW / screenXdpi * 25.4f);
         int heightMm  = Math.round(regionH / screenYdpi * 25.4f);
         GenericDeviceConnection devConn = new GenericDeviceConnection(screenWidth, screenHeight, widthMm, heightMm);
+        devConn.barrelMapping = barrelMapping;
 
         AttachedDeviceContext context = new AttachedDeviceContext();
         context.devConn        = devConn;

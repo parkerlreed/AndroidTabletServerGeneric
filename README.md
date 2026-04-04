@@ -84,7 +84,7 @@ sudo udevadm trigger
 
 Hold three fingers for ~400 ms anywhere on the screen to bring up the region selector. Tap a ratio to switch — the app restarts the USB/IP server so the PC re-enumerates with updated physical dimensions.
 
-![Region selector](docs/region_selector_2.jpg)
+![Region selector](docs/selector.jpg)
 
 The selected region's boundary is shown as a persistent blue outline on the tablet screen, indicating the active stylus sensing area.
 

@@ -31,6 +31,9 @@ public class GenericDeviceConnection {
 
     public static final int REPORT_SIZE = 10;
 
+    /** 0 = BTN_STYLUS (right click), 1 = BTN_STYLUS2 (middle click) */
+    public volatile int barrelMapping = 0;
+
     public final LinkedBlockingQueue<TabletData> pendingData = new LinkedBlockingQueue<>();
     private final TabletData lastData = new TabletData();
 
@@ -266,10 +269,10 @@ public class GenericDeviceConnection {
 
         // Flags: bit0=InRange, bit1=TipSwitch, bit2=Barrel, bit3=SecondaryBarrel, bits4-7=pad
         byte flags = 0;
-        if (lastData.penInRange)               flags |= 0x01;
-        if (lastData.pressure > 0)             flags |= 0x02; // tip is touching
-        if (lastData.buttonPrimaryPressed)     flags |= 0x04;
-        if (lastData.buttonSecondaryPressed)   flags |= 0x08;
+        if (lastData.penInRange)             flags |= 0x01;
+        if (lastData.pressure > 0)           flags |= 0x02; // tip is touching
+        if (lastData.buttonPrimaryPressed)   flags |= (barrelMapping == 0) ? 0x04 : 0x08;
+        if (lastData.buttonSecondaryPressed) flags |= 0x08;
         out.put(flags);
 
         out.putShort((short) lastData.x);
