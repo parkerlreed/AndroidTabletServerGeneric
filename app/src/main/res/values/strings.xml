@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Tablet Server Generic</string>
+    <string name="service_name">Tablet Server Service</string>
+</resources>
