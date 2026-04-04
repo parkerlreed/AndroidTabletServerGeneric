@@ -24,24 +24,6 @@ Physical dimensions are derived at runtime from the screen's DPI so libinput rep
 - `vhci-hcd` kernel module
 - `adb`
 
-### udev hwdb (one-time)
-
-Create `/etc/udev/hwdb.d/61-android-tablet-generic.hwdb`:
-
-```
-evdev:input:b0003v16C0p05DD*
- ID_INPUT_TABLET=1
- ID_INPUT_KEY=
- ID_INPUT_KEYBOARD=
-```
-
-Then reload:
-
-```bash
-sudo systemd-hwdb update
-sudo udevadm control --reload
-```
-
 ### Auto-attach script
 
 Create `/usr/local/bin/android-tablet-attach`:
