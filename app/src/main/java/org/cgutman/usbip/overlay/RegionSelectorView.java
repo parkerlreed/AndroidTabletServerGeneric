@@ -56,11 +56,12 @@ public class RegionSelectorView extends View {
     public RegionSelectorView(Context context) {
         super(context);
 
-        regions.add(new Region("Full",   0,  0));
-        regions.add(new Region("16 : 9", 16, 9));
-        regions.add(new Region("4 : 3",   4, 3));
-        regions.add(new Region("3 : 2",   3, 2));
-        regions.add(new Region("1 : 1",   1, 1));
+        regions.add(new Region("Full",    0,   0));
+        regions.add(new Region("16 : 10", 16, 10));
+        regions.add(new Region("16 : 9",  16,  9));
+        regions.add(new Region("4 : 3",    4,  3));
+        regions.add(new Region("3 : 2",    3,  2));
+        regions.add(new Region("1 : 1",    1,  1));
 
         rowRects = new RectF[regions.size()];
         for (int i = 0; i < rowRects.length; i++) rowRects[i] = new RectF();
