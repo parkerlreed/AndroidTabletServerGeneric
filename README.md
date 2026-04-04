@@ -90,6 +90,17 @@ The selected region's boundary is shown as a persistent blue outline on the tabl
 
 ---
 
+## Compatibility
+
+**Android tablet:** any device with a stylus and Android 8.0+ should work. Physical dimensions and DPI are read at runtime so no device-specific configuration is needed.
+
+**PC:** developed and tested on Linux. USB/IP (`vhci-hcd`) and libinput are Linux-specific, so the auto-attach setup documented here is Linux-only. Other platforms are untested:
+
+- **Windows** — [usbipd-win](https://github.com/dorssel/usbipd-win) implements USB/IP and the HID descriptor is standard, so it may work, but this has not been verified.
+- **macOS** — no USB/IP client support in the base OS; untested.
+
+---
+
 ## Building
 
 Open in Android Studio and build normally. Requires API 26+.
