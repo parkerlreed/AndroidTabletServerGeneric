@@ -57,6 +57,9 @@ export HOME=/home/<user>
 export ADB_SERVER_SOCKET=tcp:localhost:5037
 
 modprobe vhci-hcd
+
+/usr/bin/adb start-server
+
 sleep 3
 
 if ! /usr/bin/adb shell pidof "$APP_PKG" &>/dev/null; then
